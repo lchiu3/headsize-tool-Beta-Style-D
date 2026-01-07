@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Headphone Sizing App</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;600&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/holistic/holistic.js" crossorigin="anonymous"></script>
+
+    <style>
+        /* --- DESIGN SYSTEM BASED ON REFERENCE IMAGE --- */
+        :root {
+            /* Palette extracted from the image */
+            --bg-cream: #F7F5E8;       /* The main background color */
+            --dark-green: #3E4F40;     /* Primary buttons and text */
+            --sage-green: #8DA888;     /* Accents/Secondary buttons */
+            --soft-white: #FFFFFF;     /* Cards */
+            --alert-orange: #D66E4E;   /* Replaces the standard 'red' for errors */
+            --text-main: #2C332D;      /* Almost black, but soft green-tinted */
+            --border-color: #3E4F40;   
+            
+            --font-main: 'Poppins', 'Futura', sans-serif;
+            --font-alt: 'Josefin Sans', sans-serif;
+        }
+
+        body {
+            font-family: var(--font-main);
+            background-color: #2b2b2b; /* Dark backdrop for the "phone" */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            color: var(--text-main);
+        }
+
+        /* Phone/App Container Style */
+        .container {
+            width: 100%;
+            max-width: 400px; /* Mobile width */
+            height: 90vh;
+            max-height: 850px;
+            background: var(--bg-cream);
+            border-radius: 30px;
+            box-shadow: 0 0 0 10px #1a1a1a, 0 20px 50px rgba(0,0,0,0.5); /* Bezel effect */
+            padding: 30px; 
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            transition: padding 0.3s;
+        }
+
+        .container.camera-mode {
+            padding: 0;
+            border-radius: 30px; /* Keep rounded corners even in cam mode */
+        }
+
+        /* Typography */
+        h1 { 
+            font-family: var(--font-main);
+            font-size: 1.8rem; 
+            color: var(--dark-green); 
+            margin-bottom: 10px; 
+            font-weight: 600; 
+            text-align: center; 
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            line-height: 1.2;
+        }
+        
+        p { 
+            color: var(--dark-green); 
+            font-size: 1rem; 
+            line-height: 1.6; 
+            margin-bottom: 30px; 
+            text-align: center; 
+            opacity: 0.8;
+            font-weight: 400;
+        }
+
+        /* Buttons - "Block" style like reference */
+        .btn {
+            background-color: var(--dark-green); 
+            color: var(--bg-cream); 
+            border: 1px solid var(--dark-green); 
+            padding: 16px 0;
+            width: 100%;
+            border-radius: 4px; /* Slightly sharp corners */
+            font-size: 0.9rem; 
+            cursor: pointer; 
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+            margin: 8px 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: var(--font-main);
+        }
+        .btn:hover { 
+            background-color: var(--text-main); 
+            transform: translateY(-2px);
+        }
+        
+        .btn-outline { 
+            background: transparent; 
+            border: 1px solid var(--dark-green); 
+            color: var(--dark-green); 
+        }
+        .btn-outline:hover {
+            background: var(--dark-green);
+            color: var(--bg-cream);
+        }
+
+        /* Steps Animation */
+        .step { display: none; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: space-between; padding: 20px 0; box-sizing: border-box; animation: fadeIn 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+        .step.active { display: flex; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Specific Layouts */
+        .content-block {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+        }
+
+        .gender-options { display: flex; flex-direction: column; width: 100%; gap: 10px; }
+        .ipd-input-group { margin-top: 20px; display: none; text-align: center; width: 100%; }
+        .ipd-input-group input { 
+            padding: 15px; 
+            border: 1px solid var(--dark-green); 
+            background: transparent;
+            border-radius: 4px; 
+            width: 100%; 
+            box-sizing: border-box;
+            text-align: center; 
+            font-size: 1.2rem; 
+            color: var(--dark-green);
+            font-family: var(--font-main);
+            margin-bottom: 10px;
+        }
+
+        /* Graphics - Minimalist Line Art Style */
+        .instruction-graphic {
+            width: 220px; height: 260px; 
+            background: #EAE6D1; /* Slightly darker cream for graphic bg */
+            border-radius: 130px 130px 20px 20px; /* Arch shape */
+            margin: 20px auto; 
+            position: relative; 
+            display: flex; justify-content: center; align-items: center;
+        }
+        .head-shape { 
+            width: 100px; height: 140px; 
+            border: 3px solid var(--dark-green); 
+            border-radius: 50px; 
+            background: var(--bg-cream); 
+            position: relative;
+        }
+        
+        /* Dots styled as "Clay" or "Sod" colors from reference */
+        .finger-dot { 
+            width: 18px; height: 18px; 
+            background: var(--alert-orange); 
+            border-radius: 50%; 
+            position: absolute; 
+            box-shadow: 0 0 0 4px rgba(214, 110, 78, 0.2); 
+            z-index: 5;
+        }
+         
+        .g-breadth .left-finger { top: 50%; left: -25px; transform: translateY(-50%); }
+        .g-breadth .right-finger { top: 50%; right: -25px; transform: translateY(-50%); }
+        .g-breadth .arrow-line { position: absolute; top: 50%; left: -15px; right: -15px; height: 2px; background: var(--dark-green); z-index: 1; }
+         
+        .g-height .side-finger { top: 50%; right: -25px; transform: translateY(-50%); }
+        .g-height .top-palm { 
+            top: -20px; left: 50%; transform: translateX(-50%);
+            width: 50px; height: 10px; 
+            background: var(--alert-orange); 
+            border-radius: 5px; 
+            position: absolute; 
+            box-shadow: 0 0 0 4px rgba(214, 110, 78, 0.2); 
+            z-index: 5;
+        }
+        .g-height .arrow-line-vert { position: absolute; top: -20px; bottom: 50%; right: -15px; width: 2px; background: transparent; border-right: 2px dashed var(--dark-green); z-index: 1; }
+
+        /* Camera View */
+        .camera-container {
+            position: relative; width: 100%; height: 100%; border-radius: 30px;
+            overflow: hidden; background: #1a1a1a;
+        }
+        video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: 0.9; }
+        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+         
+        /* UI Overlays in Camera */
+        .ui-top-bar {
+            position: absolute; top: 30px; left: 0; width: 100%;
+            display: flex; justify-content: center; z-index: 50;
+        }
+        .instruction-banner {
+            background: rgba(62, 79, 64, 0.8); 
+            backdrop-filter: blur(5px);
+            padding: 10px 20px; 
+            border-radius: 30px;
+            text-align: center; 
+            color: var(--bg-cream); 
+            max-width: 80%;
+        }
+        .instruction-banner h2 { 
+            margin: 0; font-size: 1rem; font-weight: 600; 
+            color: var(--bg-cream); letter-spacing: 1px;
+        }
+        .instruction-banner p { 
+            margin: 4px 0 0 0; font-size: 0.8rem; 
+            color: rgba(255,255,255,0.8);
+        }
+
+        /* Warning Pill */
+        .status-pill {
+            position: absolute; top: 100px; left: 50%; transform: translate(-50%, 0); 
+            background: var(--alert-orange); color: white; padding: 8px 20px;
+            border-radius: 20px; font-size: 0.9rem; opacity: 0; transition: opacity 0.3s; 
+            font-weight: 600; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2); white-space: nowrap;
+            z-index: 60;
+        }
+        .status-pill.visible { opacity: 1; }
+
+        /* Modern Level Gauge */
+        .level-gauge {
+            position: absolute; bottom: 40px; right: 20px;
+            width: 80px; height: 80px; 
+            background: rgba(247, 245, 232, 0.2); 
+            border-radius: 50%; 
+            border: 2px solid rgba(247, 245, 232, 0.5); 
+            display: flex; justify-content: center; align-items: center; 
+            backdrop-filter: blur(4px); z-index: 50; 
+        }
+        .level-inner-ring { width: 30px; height: 30px; border: 1px solid rgba(255,255,255,0.6); border-radius: 50%; position: absolute; }
+        .level-bubble { 
+            width: 14px; height: 14px; 
+            background-color: var(--bg-cream); 
+            border-radius: 50%; 
+            position: absolute; 
+            transition: all 0.1s linear; 
+            box-shadow: 0 0 10px rgba(255,255,255,0.5); 
+        }
+        .level-label { position: absolute; bottom: -25px; width: 100%; text-align: center; color: rgba(255,255,255,0.8); font-size: 0.7rem; font-weight: 500; text-transform: uppercase;}
+        
+        .level-gauge.balanced { border-color: var(--sage-green); background: rgba(141, 168, 136, 0.3); }
+        .level-gauge.balanced .level-bubble { background-color: var(--sage-green); }
+
+        /* Ghost Overlay */
+        .ghost-overlay {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 200px; height: 300px; border-radius: 120px; 
+            border: 2px dashed rgba(247, 245, 232, 0.4);
+            z-index: 10; transition: all 0.2s;
+        }
+        
+        .crosshair {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 20px; height: 20px; z-index: 15;
+        }
+        .crosshair::before, .crosshair::after { content: ''; position: absolute; background: rgba(255,255,255,0.4); border-radius: 1px;}
+        .crosshair::before { top: 9px; left: 0; width: 20px; height: 2px; }
+        .crosshair::after { top: 0; left: 9px; width: 2px; height: 20px; }
+        
+        .countdown-overlay {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 8rem; color: var(--bg-cream); font-weight: 300;
+            z-index: 100; display: none; font-family: var(--font-alt);
+        }
+
+        /* Results - Styled like the Receipt/Menu in the image */
+        .result-overlay {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--bg-cream); 
+            display: flex; flex-direction: column;
+            justify-content: space-between; align-items: center; z-index: 150; display: none;
+            padding: 40px 30px; box-sizing: border-box;
+            animation: fadeIn 0.5s ease;
+        }
+        
+        .result-header { text-align: center; margin-top: 20px; }
+        .result-pre { font-size: 0.9rem; text-transform: uppercase; letter-spacing: 2px; color: var(--sage-green); margin-bottom: 10px; font-weight: 700; }
+        
+        .result-category {
+            font-size: 3rem; color: var(--dark-green); font-weight: 400; 
+            text-transform: uppercase; line-height: 1;
+            font-family: var(--font-alt);
+            border-bottom: 1px solid var(--dark-green);
+            padding-bottom: 20px;
+            margin-bottom: 20px;
+            width: 100%;
+            text-align: center;
+        }
+        
+        .result-details { width: 100%; }
+        .result-row { 
+            display: flex; justify-content: space-between; align-items: center; 
+            border-bottom: 1px solid rgba(62, 79, 64, 0.1); 
+            padding: 15px 0; 
+        }
+        .result-label { font-size: 0.9rem; color: var(--dark-green); text-transform: uppercase; letter-spacing: 1px;}
+        .result-val { font-size: 1.5rem; font-weight: 600; color: var(--dark-green); font-family: var(--font-alt); }
+
+        .loader {
+            border: 3px solid rgba(62, 79, 64, 0.1); border-top: 3px solid var(--dark-green);
+            border-radius: 50%; width: 30px; height: 30px;
+            animation: spin 1s linear infinite; display: none; margin: 20px auto;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    </style>
+</head>
+<body>
+
+<div class="container" id="mainContainer">
+    
+    <div id="step-welcome" class="step active">
+        <div class="content-block" style="flex:1; justify-content:center;">
+            <h1>Headphone<br>Sizing</h1>
+            <p>We'll measure your Head Breadth and Height to find your perfect fit.</p>
+            <div style="width: 60px; height: 4px; background: var(--sage-green); border-radius: 2px; margin: 20px 0;"></div>
+        </div>
+        <button class="btn" onclick="nextStep('step-calib')">Start Fitting</button>
+    </div>
+
+    <div id="step-calib" class="step">
+        <div class="content-block">
+            <h1>Calibration</h1>
+            <p>Select your biological sex to estimate Eye Distance (IPD) for scale.</p>
+        </div>
+        <div class="gender-options">
+            <button class="btn" onclick="setIPD(64, 'Male')">Male (Avg)</button>
+            <button class="btn" onclick="setIPD(62, 'Female')">Female (Avg)</button>
+            <button class="btn btn-outline" onclick="document.getElementById('customIPDGroup').style.display = 'block'; this.style.display='none'">Custom IPD</button>
+        </div>
+        <div class="ipd-input-group" id="customIPDGroup">
+            <input type="number" id="manualIPD" value="63" placeholder="mm">
+            <button class="btn" onclick="setIPD(document.getElementById('manualIPD').value, 'Custom')">Confirm</button>
+        </div>
+    </div>
+
+    <div id="step-instr-breadth" class="step">
+        <div class="content-block">
+            <h1>Head Breadth</h1>
+            <div class="instruction-graphic g-breadth">
+                <div class="head-shape"></div>
+                <div class="finger-dot left-finger"></div>
+                <div class="finger-dot right-finger"></div>
+                <div class="arrow-line"></div>
+            </div>
+            <p>Place <b>Index Fingers</b> on your <b>Tragus</b> (ear bumps).<br>Look straight at the camera.</p>
+        </div>
+        <button class="btn" onclick="startMeasurement('breadth')">Start Measure</button>
+    </div>
+
+    <div id="step-instr-height" class="step">
+        <div class="content-block">
+            <h1>Head Height</h1>
+            <div class="instruction-graphic g-height">
+                <div class="head-shape"></div>
+                <div class="finger-dot side-finger"></div>
+                <div class="top-palm"></div>
+                <div class="arrow-line-vert"></div>
+            </div>
+            <p>Place one finger on <b>Tragus</b>.<br>Press <b>Flat Palm</b> firmly on <b>Top of Head</b>.</p>
+        </div>
+        <button class="btn" onclick="startMeasurement('height')">Start Measure</button>
+    </div>
+
+    <div id="step-camera" class="step">
+        <div class="loader" id="loader"></div>
+        <div class="camera-container">
+            <video id="input_video" playsinline></video>
+            <canvas id="output_canvas"></canvas>
+            
+            <div class="ghost-overlay" id="ghost-overlay"></div>
+            <div class="crosshair" id="crosshair"></div>
+            
+            <div class="ui-top-bar">
+                <div id="main-instruction" class="instruction-banner">
+                    <h2 id="instruct-title">Align Nose</h2>
+                    <p id="instruct-desc">Center your nose on the crosshair</p>
+                </div>
+            </div>
+
+            <div id="warning-msg" class="status-pill">Turn Head Straight</div>
+            <div class="countdown-overlay" id="countdown">3</div>
+            
+            <div class="level-gauge" id="level-gauge">
+                <div class="level-inner-ring"></div>
+                <div class="level-bubble" id="level-bubble"></div>
+                <div class="level-label">Level</div>
+            </div>
+
+            <div id="interstitial-overlay" class="result-overlay">
+                <div class="content-block" style="flex:1; justify-content:center;">
+                    <div class="result-pre">Measurement 1/2</div>
+                    <div class="result-category" style="border:none;">Breadth Done</div>
+                    <div class="result-val" id="temp-result" style="font-size: 4rem;">--</div>
+                    <div class="result-label">Millimeters</div>
+                </div>
+                <button class="btn" onclick="nextStep('step-instr-height')">Next Step</button>
+            </div>
+
+            <div id="final-overlay" class="result-overlay">
+                <div class="result-header">
+                    <div class="result-pre">Your Recommended Size</div>
+                    <div class="result-category" id="final-category">--</div>
+                </div>
+                
+                <div class="result-details">
+                    <div class="result-row">
+                        <div class="result-label">Head Breadth</div>
+                        <div class="result-val" id="final-breadth">--</div>
+                    </div>
+                    <div class="result-row">
+                        <div class="result-label">Head Height</div>
+                        <div class="result-val" id="final-height">--</div>
+                    </div>
+                </div>
+                
+                <button class="btn" style="margin-top: 20px;" onclick="location.reload()">Measure Again</button>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // --- Configuration Profiles ---
+    const HEAD_PROFILES = [
+        { name: "Small",  w: 136.5, h: 109.0 },
+        { name: "Medium", w: 150.0, h: 128.0 },
+        { name: "Large",  w: 164.0, h: 145.5 },
+        { name: "Wide",   w: 164.0, h: 109.0 },
+        { name: "Tall",   w: 136.5, h: 145.5 }
+    ];
+
+    // --- State ---
+    let userIPD = 63; 
+    let isScanning = false;
+    let mode = 'breadth'; 
+    let breadthVal = 0;
+    let heightVal = 0;
+
+    let currentPhase = 0; 
+    let alignmentStableFrames = 0;
+    let measurementBuffer = [];
+    
+    let isHeadPostureValid = false;
+    let countdownTimer = null; 
+
+    // REDUCED FRAME BUFFER TO 5 FOR SPEED
+    const ALIGN_FRAMES_NEEDED = 20;
+    const MEASURE_FRAMES = 5; 
+    let currentGhostW = 300;
+    let currentGhostH = 450;
+
+    // --- DOM Elements ---
+    const mainContainer = document.getElementById('mainContainer');
+    const pages = {
+        welcome: document.getElementById('step-welcome'),
+        calib: document.getElementById('step-calib'),
+        instrBreadth: document.getElementById('step-instr-breadth'),
+        instrHeight: document.getElementById('step-instr-height'),
+        camera: document.getElementById('step-camera')
+    };
+
+    const ui = {
+        title: document.getElementById('instruct-title'),
+        desc: document.getElementById('instruct-desc'),
+        banner: document.getElementById('main-instruction'),
+        warning: document.getElementById('warning-msg'),
+        ghost: document.getElementById('ghost-overlay'),
+        crosshair: document.getElementById('crosshair'),
+        countdown: document.getElementById('countdown'),
+        loader: document.getElementById('loader'),
+        levelGauge: document.getElementById('level-gauge'),
+        levelBubble: document.getElementById('level-bubble'),
+        interstitial: document.getElementById('interstitial-overlay'),
+        final: document.getElementById('final-overlay'),
+        tempRes: document.getElementById('temp-result'),
+        finalBreadth: document.getElementById('final-breadth'),
+        finalHeight: document.getElementById('final-height'),
+        finalCategory: document.getElementById('final-category')
+    };
+
+    // --- Navigation ---
+    function hideAll() { 
+        Object.values(pages).forEach(p => p.classList.remove('active')); 
+        mainContainer.classList.remove('camera-mode');
+    }
+    
+    function nextStep(id) { 
+        hideAll(); 
+        pages[idMap(id)].classList.add('active'); 
+    }
+    
+    function idMap(id) {
+        if(id.includes('welcome')) return 'welcome';
+        if(id.includes('calib')) return 'calib';
+        if(id.includes('breadth')) return 'instrBreadth';
+        if(id.includes('height')) return 'instrHeight';
+        if(id.includes('camera')) return 'camera';
+    }
+
+    function setIPD(val, type) {
+        userIPD = parseFloat(val);
+        nextStep('step-instr-breadth');
+    }
+
+    function startMeasurement(selectedMode) {
+        mode = selectedMode;
+        currentPhase = 0;
+        alignmentStableFrames = 0;
+        measurementBuffer = [];
+        ui.interstitial.style.display = 'none';
+        ui.final.style.display = 'none';
+        ui.crosshair.style.opacity = '0.5';
+        ui.ghost.style.borderColor = 'rgba(255,255,255,0.3)';
+        
+        if(countdownTimer) clearInterval(countdownTimer);
+        ui.countdown.style.display = 'none';
+
+        nextStep('step-camera');
+        
+        // ENTER CAMERA MODE
+        mainContainer.classList.add('camera-mode');
+        
+        if (!window.cameraStarted) {
+            initCamera();
+            window.cameraStarted = true;
+        } else {
+            isScanning = true;
+        }
+    }
+
+    function updateInstructions(phase) {
+        if (phase === 0) {
+            ui.title.innerText = "Align Nose";
+            ui.desc.innerText = "Center nose & level head";
+        } else if (phase === 1) {
+            if (mode === 'breadth') {
+                ui.title.innerText = "Position Fingers";
+                ui.desc.innerText = "Point Index Fingers to Tragus";
+            } else {
+                ui.title.innerText = "Position Hands";
+                ui.desc.innerText = "Finger on Tragus, Palm on Head";
+            }
+        } else if (phase === 2) {
+            ui.title.innerText = "Hold Steady";
+            ui.desc.innerText = "Don't move...";
+        }
+    }
+
+    // --- Math ---
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+
+    function distEuclidean(p1, p2) { return Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2)); }
+    function lerp(start, end, t) { return start * (1 - t) + end * t; }
+    
+    // UPDATED COLORS IN JS TO MATCH THE THEME
+    function drawDot(ctx, x, y, color) { 
+        ctx.fillStyle = color; 
+        ctx.beginPath(); 
+        ctx.arc(x, y, 10, 0, 2 * Math.PI); // Slightly larger dots
+        ctx.fill(); 
+        ctx.strokeStyle = "rgba(255,255,255,0.5)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+
+    function categorizeHead(measuredB, measuredH) {
+        let bestMatch = null;
+        let minDist = Infinity;
+        HEAD_PROFILES.forEach(profile => {
+            const d = Math.sqrt(Math.pow(measuredB - profile.w, 2) + Math.pow(measuredH - profile.h, 2));
+            if (d < minDist) { minDist = d; bestMatch = profile.name; }
+        });
+        return bestMatch;
+    }
+
+    async function onResults(results) {
+        if (!isScanning) return;
+
+        canvasElement.width = videoElement.videoWidth;
+        canvasElement.height = videoElement.videoHeight;
+        const w = canvasElement.width;
+        const h = canvasElement.height;
+        canvasCtx.save();
+        canvasCtx.clearRect(0, 0, w, h);
+
+        let warning = "";
+        let isFaceAligned = false;
+
+        if (results.faceLandmarks) {
+            const nose = results.faceLandmarks[1];
+            const leftEye = results.faceLandmarks[33];
+            const rightEye = results.faceLandmarks[263];
+            const eyeMidX = (leftEye.x + rightEye.x) / 2;
+            const eyeMidY = (leftEye.y + rightEye.y) / 2;
+
+            // Ghost Sizing
+            const top = results.faceLandmarks[10].y;
+            const bottom = results.faceLandmarks[152].y;
+            const faceH = (bottom - top) * h;
+            
+            // WIDE PILL SHAPE
+            currentGhostW = lerp(currentGhostW, Math.max(260, faceH * 1.1), 0.1);
+            currentGhostH = lerp(currentGhostH, Math.max(300, faceH * 1.5), 0.1);
+            ui.ghost.style.width = `${currentGhostW}px`;
+            ui.ghost.style.height = `${currentGhostH}px`;
+
+            // Position Warning Pill dynamically
+            ui.warning.style.top = `calc(50% + ${currentGhostH / 2 + 20}px)`;
+
+            // --- LEVEL GAUGE ---
+            const yawRaw = (nose.x - eyeMidX); 
+            const pitchRaw = (nose.y - eyeMidY); 
+            const targetPitch = 0.055; 
+            const pitchDelta = pitchRaw - targetPitch; 
+
+            const sensitivity = 800; 
+            const bubbleX = Math.max(-40, Math.min(40, yawRaw * sensitivity));
+            const bubbleY = Math.max(-40, Math.min(40, pitchDelta * sensitivity));
+            
+            ui.levelBubble.style.transform = `translate(calc(-50% + ${-bubbleX}px), calc(-50% + ${bubbleY}px))`;
+            const isBalanced = Math.sqrt(bubbleX*bubbleX + bubbleY*bubbleY) < 15;
+
+            if (isBalanced) {
+                ui.levelGauge.classList.add('balanced');
+            } else {
+                ui.levelGauge.classList.remove('balanced');
+            }
+
+            const offsetX = Math.abs(nose.x - 0.5);
+            if (offsetX > 0.1) warning = "Center Face";
+            else if (!isBalanced) {
+                if (Math.abs(yawRaw) > 0.05) warning = "Look Straight";
+                else if (pitchDelta < -0.02) warning = "Lower Chin";
+                else if (pitchDelta > 0.03) warning = "Lift Chin";
+                else warning = "Level Your Head";
+            } else {
+                isFaceAligned = true;
+            }
+
+            isHeadPostureValid = isFaceAligned;
+            
+            // Draw Iris Dots (Using Sage Green #8DA888)
+            const lIris = results.faceLandmarks[468];
+            const rIris = results.faceLandmarks[473];
+            drawDot(canvasCtx, lIris.x*w, lIris.y*h, "#8DA888");
+            drawDot(canvasCtx, rIris.x*w, rIris.y*h, "#8DA888");
+
+            updateInstructions(currentPhase);
+            ui.warning.innerText = warning;
+            ui.warning.className = warning ? "status-pill visible" : "status-pill";
+
+            // State Machine
+            if (currentPhase === 0) {
+                if (isFaceAligned) {
+                    alignmentStableFrames++;
+                    // Turn border Green (#8DA888)
+                    ui.ghost.style.borderColor = '#8DA888';
+                    if (alignmentStableFrames > ALIGN_FRAMES_NEEDED) {
+                        currentPhase = 1;
+                        alignmentStableFrames = 0;
+                    }
+                } else {
+                    alignmentStableFrames = 0;
+                    ui.ghost.style.borderColor = 'rgba(255,255,255,0.3)';
+                }
+            }
+            else if (currentPhase === 1) {
+                if (results.leftHandLandmarks && results.rightHandLandmarks && isFaceAligned) {
+                    const l = results.leftHandLandmarks[8];
+                    const r = results.rightHandLandmarks[8];
+                    // Dots are now Alert Orange (#D66E4E) to match ref
+                    drawDot(canvasCtx, l.x*w, l.y*h, "#D66E4E");
+                    drawDot(canvasCtx, r.x*w, r.y*h, "#D66E4E");
+                    
+                    alignmentStableFrames++;
+                    if (alignmentStableFrames > 30) {
+                        currentPhase = 2; 
+                        startCountdown();
+                    }
+                } else if(!isFaceAligned) {
+                     ui.warning.innerText = warning || "Level Your Head";
+                     ui.warning.classList.add('visible');
+                }
+            }
+            else if (currentPhase === 3) {
+                if (results.leftHandLandmarks && results.rightHandLandmarks && results.faceLandmarks) {
+                    const lIris = results.faceLandmarks[468];
+                    const rIris = results.faceLandmarks[473];
+                    const irisDistPx = distEuclidean(
+                        {x:lIris.x*w, y:lIris.y*h}, 
+                        {x:rIris.x*w, y:rIris.y*h}
+                    );
+                    const mmPerPixel = userIPD / irisDistPx;
+
+                    const lWrist = results.leftHandLandmarks[0];
+                    const rWrist = results.rightHandLandmarks[0];
+                    const lIndex = results.leftHandLandmarks[8];
+                    const rIndex = results.rightHandLandmarks[8];
+
+                    let resultMM = 0;
+
+                    if (mode === 'breadth') {
+                        const distPx = distEuclidean(
+                            {x:lIndex.x*w, y:lIndex.y*h},
+                            {x:rIndex.x*w, y:rIndex.y*h}
+                        );
+                        resultMM = distPx * mmPerPixel;
+                    } else {
+                        let topY, sideY;
+                        if (lWrist.y < rWrist.y) {
+                            topY = lWrist.y * h;
+                            sideY = rIndex.y * h;
+                        } else {
+                            topY = rWrist.y * h;
+                            sideY = lIndex.y * h;
+                        }
+                        resultMM = Math.abs(sideY - topY) * mmPerPixel;
+                    }
+
+                    measurementBuffer.push(resultMM);
+                    if (measurementBuffer.length >= MEASURE_FRAMES) finishMeasurementSection();
+                }
+            }
+        }
+        canvasCtx.restore();
+    }
+
+    function startCountdown() {
+        ui.countdown.style.display = 'block';
+        let count = 3;
+        ui.countdown.innerText = count;
+        ui.countdown.style.color = '#F7F5E8'; 
+
+        if(countdownTimer) clearInterval(countdownTimer);
+
+        countdownTimer = setInterval(() => {
+            if (!isHeadPostureValid) {
+                count = 3;
+                ui.countdown.innerText = "3";
+                ui.countdown.style.color = '#D66E4E'; 
+                return;
+            }
+
+            ui.countdown.style.color = '#F7F5E8';
+            count--;
+            
+            if (count > 0) {
+                ui.countdown.innerText = count;
+            } else {
+                clearInterval(countdownTimer);
+                ui.countdown.style.display = 'none';
+                
+                // --- IMMEDIATE FEEDBACK ---
+                ui.countdown.style.display = 'block';
+                ui.countdown.innerText = "Scanning";
+                ui.countdown.style.fontSize = "2rem"; // Smaller text
+                
+                currentPhase = 3; 
+            }
+        }, 1000);
+    }
+
+    function finishMeasurementSection() {
+        isScanning = false;
+        const avg = measurementBuffer.reduce((a,b)=>a+b) / measurementBuffer.length;
+        const rounded = Math.round(avg);
+
+        if (mode === 'breadth') {
+            breadthVal = rounded;
+            ui.tempRes.innerText = breadthVal;
+            ui.interstitial.style.display = 'flex';
+        } else {
+            heightVal = rounded;
+            showFinalResults();
+        }
+    }
+
+    function showFinalResults() {
+        const category = categorizeHead(breadthVal, heightVal);
+        ui.finalCategory.innerText = category;
+        ui.finalBreadth.innerText = breadthVal + " mm";
+        ui.finalHeight.innerText = heightVal + " mm";
+        ui.final.style.display = 'flex';
+    }
+
+    function initCamera() {
+        ui.loader.style.display = 'block';
+        const holistic = new Holistic({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic/${file}`});
+        holistic.setOptions({modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5, refineFaceLandmarks: true});
+        holistic.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await holistic.send({image: videoElement}); },
+            width: 1280, height: 720
+        });
+        camera.start().then(() => { ui.loader.style.display = 'none'; isScanning = true; });
+    }
+
+</script>
+
+</body>
+</html>
